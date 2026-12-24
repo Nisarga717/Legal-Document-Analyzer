@@ -109,7 +109,7 @@ Express 4 + TypeScript
 | Artifact | Purpose |
 |---|---|
 | `render.yaml` | Render backend deployment configuration |
-| `netlify.toml` | Netlify SPA build and redirects |
+| Vercel project settings | Frontend build and deployment configuration |
 | `server/.env.example` | Backend environment template |
 | `client/.env` | Frontend API base URL |
 
@@ -121,7 +121,7 @@ Express 4 + TypeScript
 legal-doc-analyzer/
 ├── package.json                 # Concurrent development and monorepo build scripts
 ├── render.yaml                  # Render backend deployment
-├── netlify.toml                 # Netlify frontend deployment
+├── netlify.toml                 # Legacy Netlify configuration (not used by current deployment)
 ├── client/
 │   ├── src/
 │   │   ├── App.tsx              # Application state and workspace
@@ -312,17 +312,23 @@ npm run build
 - Required secrets: `MONGO_URI`, `JWT_SECRET`, `GROQ_API_KEY`
 - Production origin: `FRONTEND_URL`
 
-Set `NODE_ENV=production` and the deployed Netlify origin before starting the backend.
+Set `NODE_ENV=production` and `FRONTEND_URL` to the deployed Vercel origin before starting the backend. The backend accepts comma-separated origins if you need to allow more than one.
 
-### Frontend: Netlify
+### Frontend: Vercel
 
-[`netlify.toml`](netlify.toml) builds from `client/`, publishes `client/dist`, and redirects SPA routes to `index.html`.
+The frontend is deployed on Vercel from the `client/` directory. Configure the Vercel project with:
 
-Set `VITE_API_BASE_URL` in the Netlify environment to the deployed backend base URL, for example:
+- **Framework preset:** Vite
+- **Root directory:** `client`
+- **Build command:** `npm run build`
+- **Output directory:** `dist`
+- **Environment variable:** `VITE_API_BASE_URL`, set to the deployed backend base URL, for example:
 
 ```text
 https://legaldoc-backend.onrender.com/api
 ```
+
+Redeploy the frontend after changing its environment variables. Set the backend's `FRONTEND_URL` to the Vercel production domain (for example, `https://your-project.vercel.app`) so production CORS allows the deployed client.
 
 Do not place `GROQ_API_KEY` or `JWT_SECRET` in a `VITE_*` variable.
 
