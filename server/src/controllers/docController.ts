@@ -1,6 +1,5 @@
 import { Response } from 'express';
 import mongoose from 'mongoose';
-import fs from 'fs';
 import path from 'path';
 import { AuthRequest } from '../middleware/authMiddleware';
 import LegalDocument from '../models/Document';
@@ -8,24 +7,7 @@ import Analysis, { IAnalysis } from '../models/Analysis';
 import Chat from '../models/Chat';
 import { extractTextFromPDF } from '../services/pdfService';
 import { AIService, AnalysisResult } from '../services/aiService';
-import { UPLOAD_DIR } from '../middleware/uploadMiddleware';
-
-function safeUnlinkUpload(filePath?: string): void {
-  if (!filePath) return;
-  try {
-    const resolvedUploadDir = path.resolve(UPLOAD_DIR);
-    const resolvedFile = path.resolve(filePath);
-    if (!resolvedFile.startsWith(resolvedUploadDir + path.sep)) {
-      console.warn('[Security] Blocked attempt to delete file outside uploads dir:', resolvedFile);
-      return;
-    }
-    if (fs.existsSync(resolvedFile)) {
-      fs.unlinkSync(resolvedFile);
-    }
-  } catch (err) {
-    console.warn('[Cleanup Warning] Failed to delete file:', (err as Error).message);
-  }
-}
+import { hasPdfSignature, resolveUploadPath, safeUnlinkUpload } from '../middleware/uploadMiddleware';
 
 function formatAnalysisForClient(record: IAnalysis | null): AnalysisResult | null {
   if (!record) return null;
@@ -52,27 +34,36 @@ function formatAnalysisForClient(record: IAnalysis | null): AnalysisResult | nul
 }
 
 export const uploadAndAnalyzeDocument = async (req: AuthRequest, res: Response): Promise<void> => {
-  const uploadedFilePath = req.file?.path;
+  const uploadedFileName = req.file?.filename;
+  let uploadedFilePath: string | undefined;
   try {
     if (!req.userId) {
-      safeUnlinkUpload(uploadedFilePath);
+      safeUnlinkUpload(uploadedFileName);
       res.status(401).json({ error: 'Authentication required' });
       return;
     }
 
-    if (!req.file || !uploadedFilePath) {
+    if (!req.file || !uploadedFileName) {
       res.status(400).json({ error: 'No PDF file uploaded' });
       return;
     }
 
-    const originalFileName = path.basename(req.file.originalname);
+    uploadedFilePath = resolveUploadPath(uploadedFileName);
+
+    if (!(await hasPdfSignature(uploadedFileName))) {
+      safeUnlinkUpload(uploadedFileName);
+      res.status(415).json({ error: 'Uploaded file content is not a valid PDF.' });
+      return;
+    }
+
+    const originalFileName = path.posix.basename(req.file.originalname.replace(/\\/g, '/'));
 
     // 1. Extract text from PDF on the server
     let extractedText = '';
     try {
       extractedText = (await extractTextFromPDF(uploadedFilePath)).trim();
     } catch (pdfErr) {
-      safeUnlinkUpload(uploadedFilePath);
+      safeUnlinkUpload(uploadedFileName);
       res.status(400).json({
         error: 'Could not read PDF file. Ensure it is a valid, unencrypted PDF.',
       });
@@ -80,7 +71,7 @@ export const uploadAndAnalyzeDocument = async (req: AuthRequest, res: Response):
     }
 
     if (extractedText.length < 30) {
-      safeUnlinkUpload(uploadedFilePath);
+      safeUnlinkUpload(uploadedFileName);
       res.status(400).json({
         error:
           'Could not extract sufficient readable text from the PDF. Scanned/image-only PDFs require OCR first.',
@@ -93,7 +84,7 @@ export const uploadAndAnalyzeDocument = async (req: AuthRequest, res: Response):
       userId: req.userId,
       title: originalFileName.replace(/\.pdf$/i, ''),
       originalFileName,
-      filePath: uploadedFilePath,
+      filePath: uploadedFileName,
       fileSize: req.file.size,
       extractedText,
       status: 'processing',
@@ -161,7 +152,7 @@ export const uploadAndAnalyzeDocument = async (req: AuthRequest, res: Response):
       analysisId: analysisRecord._id,
     });
   } catch (error) {
-    safeUnlinkUpload(uploadedFilePath);
+    safeUnlinkUpload(uploadedFileName);
     console.error('Error processing document upload:', error);
     res.status(500).json({ error: 'Failed to process document upload' });
   }

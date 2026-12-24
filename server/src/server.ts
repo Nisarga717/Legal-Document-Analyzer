@@ -36,8 +36,8 @@ app.use((_req, res, next) => {
 });
 
 // ── CORS ──────────────────────────────────────────────────────────────────────
-// In production set FRONTEND_URL=https://your-app.netlify.app on Render.
-// Multiple origins can be comma-separated: "https://a.netlify.app,https://b.com"
+// In production set FRONTEND_URL to the deployed frontend origin on Render.
+// Multiple origins can be comma-separated.
 const allowedOrigins: string[] = [];
 
 if (process.env.FRONTEND_URL) {

@@ -35,6 +35,13 @@ interface ChatInterfaceProps {
   documentId?: string
 }
 
+function normalizeAssistantText(content: string): string {
+  return content
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/\n(?:[ \t]*\n){2,}/g, '\n\n')
+    .trim()
+}
+
 export function ChatInterface({ extractedText, fileName, documentId }: ChatInterfaceProps) {
   const [messages, setMessages] = useState<Message[]>([])
   const [input, setInput] = useState('')
@@ -241,7 +248,7 @@ export function ChatInterface({ extractedText, fileName, documentId }: ChatInter
                     }}
                   >
                     <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap' }}>
-                      {message.content}
+                      {message.type === 'assistant' ? normalizeAssistantText(message.content) : message.content}
                     </Typography>
                     <Typography 
                       variant="caption" 

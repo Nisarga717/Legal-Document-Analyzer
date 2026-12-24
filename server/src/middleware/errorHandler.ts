@@ -1,24 +1,38 @@
 import { Request, Response, NextFunction } from 'express';
 import multer from 'multer';
+import { UnsupportedPdfError } from './uploadMiddleware';
 
 export const errorHandler = (err: unknown, _req: Request, res: Response, _next: NextFunction): void => {
+  if (err instanceof UnsupportedPdfError) {
+    res.status(415).json({ error: 'Only PDF documents are supported.' });
+    return;
+  }
+
   if (err instanceof multer.MulterError) {
     if (err.code === 'LIMIT_FILE_SIZE') {
       res.status(413).json({ error: 'File too large. Maximum allowed PDF size is 15MB.' });
       return;
     }
-    res.status(400).json({ error: `Upload error: ${err.message}` });
+    res.status(400).json({ error: 'Invalid PDF upload request.' });
     return;
   }
 
-  const errorObj = err as { status?: number; message?: string; stack?: string };
-  console.error('[Server Error]', errorObj?.stack || errorObj?.message || err);
+  const errorObj = err as { message?: string; type?: string };
+  if (errorObj?.message?.startsWith('CORS:')) {
+    res.status(403).json({ error: 'Request origin is not allowed.' });
+    return;
+  }
 
-  const message = errorObj?.message || 'Internal Server Error';
-  const status = errorObj?.status || (message === 'Only PDF documents are supported' ? 400 : 500);
+  if (errorObj?.type === 'entity.too.large') {
+    res.status(413).json({ error: 'Request body is too large.' });
+    return;
+  }
 
-  res.status(status).json({
-    error: status === 500 && process.env.NODE_ENV === 'production' ? 'Internal Server Error' : message,
-    ...(process.env.NODE_ENV === 'development' && errorObj?.stack ? { stack: errorObj.stack } : {}),
-  });
+  if (errorObj?.type === 'entity.parse.failed') {
+    res.status(400).json({ error: 'Invalid request body.' });
+    return;
+  }
+
+  console.error('[Server Error]', err);
+  res.status(500).json({ error: 'Internal Server Error.' });
 };

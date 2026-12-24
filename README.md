@@ -339,7 +339,9 @@ Do not place `GROQ_API_KEY` or `JWT_SECRET` in a `VITE_*` variable.
 - JWT verification protects private endpoints and document/chat resources are ownership-checked.
 - Passwords are never returned by the authentication service.
 - API JSON and URL-encoded payloads are limited to 2 MB.
-- PDF uploads are limited to 15 MB and verified by MIME and extension.
+- PDF uploads are limited to 15 MB and checked by MIME type, extension, and the `%PDF-` file signature before parsing.
+- Uploads use server-generated UUID filenames, remain unmounted from static serving, and are path-checked against the upload directory before file access or deletion.
+- Invalid file types and malformed PDF signatures receive JSON `415` responses; oversized uploads receive JSON `413` responses without stack traces or filesystem paths.
 - CORS is restricted to configured origins in production.
 - Security headers include `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, and `Permissions-Policy`.
 - PowerShell-style in-memory rate limiting applies to auth, upload/reanalysis, and chat endpoints.
