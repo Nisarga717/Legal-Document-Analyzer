@@ -288,11 +288,13 @@ async function callGroqChat(
       const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
       try {
+        const isGptOss = model.startsWith('openai/gpt-oss');
         const body: Record<string, unknown> = {
           model,
           messages,
           temperature: options.temperature ?? 0.2,
-          max_tokens: options.maxTokens ?? 1400,
+          max_completion_tokens: isGptOss ? 3000 : 950,
+          reasoning_effort: isGptOss ? 'low' : 'none',
         };
         if (options.jsonMode) {
           body.response_format = { type: 'json_object' };
@@ -318,8 +320,8 @@ async function callGroqChat(
             const retryAfterHeader = response.headers.get('retry-after');
             const retryAfterSec = retryAfterHeader ? Number(retryAfterHeader) : NaN;
             const delayMs = Number.isFinite(retryAfterSec)
-              ? Math.min(Math.max(retryAfterSec * 1000, 1000), 12000)
-              : 1500 * (attempt + 1);
+              ? Math.min(Math.max(retryAfterSec * 1000, 1000), 65000)
+              : 15000 * (attempt + 1);
             console.warn(`[Groq Retry] Model '${model}' hit ${response.status}, retrying in ${delayMs}ms...`);
             await sleep(delayMs);
             continue;
@@ -380,7 +382,8 @@ Return ONLY a valid JSON object matching this exact schema:
 Rules:
 - riskScore MUST be an integer from 1 (very low risk, standard balanced terms) to 10 (very high risk, severe liabilities or major red flags).
 - Do not invent facts not present in the document.
-- Prefer concrete, specific insights over generic statements.`;
+- Prefer concrete, specific insights over generic statements.
+- Be compact: at most 5 keyPoints, 4 legalIssues and 4 recommendations, each under 20 words. Total response under 600 words.`;
 
 export class AIService {
   static async analyzeDocument(text: string): Promise<AnalysisResult> {
