@@ -1,376 +1,347 @@
-# LegalDoc AI — Intelligent Legal Document Analyzer
+# LegalDoc AI - Intelligent Legal Document Analyzer
 
-[![MERN Stack](https://img.shields.io/badge/Stack-MERN-blue.svg)](https://www.mongodb.com/)
-[![React 19](https://img.shields.io/badge/React-v19.1-61DAFB?logo=react&logoColor=black)](https://react.dev/)
-[![TypeScript](https://img.shields.io/badge/TypeScript-v5.8-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
-[![Node.js](https://img.shields.io/badge/Node.js-v20+-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
-[![Google Gemini](https://img.shields.io/badge/AI-Google%20Gemini%202.0%20%2F%201.5-8E75B2?logo=google&logoColor=white)](https://ai.google.dev/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![React 19](https://img.shields.io/badge/React-19.1-61DAFB?logo=react&logoColor=black)](https://react.dev/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![Node.js](https://img.shields.io/badge/Node.js-Express-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
+[![MongoDB](https://img.shields.io/badge/MongoDB-Mongoose-47A248?logo=mongodb&logoColor=white)](https://www.mongodb.com/)
+[![GroqCloud](https://img.shields.io/badge/AI-GroqCloud-F55036)](https://groq.com/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-**LegalDoc AI** is an enterprise-grade legal document analysis and intelligence platform developed on the **MERN (MongoDB, Express.js, React, Node.js) Monorepo architecture** with **TypeScript**. Powered by **Google Gemini Generative AI**, the platform transforms dense legal PDFs into structured executive summaries, critical clause breakdowns, risk evaluations, and actionable recommendations while enabling context-aware conversational Q&A with real-time database persistence.
+**LegalDoc AI** is a full-stack, account-based legal document analysis platform. It accepts text-based PDF documents, extracts their content, generates structured legal analysis through GroqCloud models, and provides document-grounded conversational Q&A. Users can manage private document history, rerun analysis, review extracted text, and clear or delete persisted chat sessions.
 
----
-
-## 📑 Table of Contents
-
-- [Overview](#-overview)
-- [System Architecture](#-system-architecture)
-- [Key Features](#-key-features)
-- [Technology Stack](#-technology-stack)
-- [Repository & Folder Structure](#-repository--folder-structure)
-- [Database Schema Design](#-database-schema-design)
-- [API Reference](#-api-reference)
-- [Getting Started](#-getting-started)
-  - [Prerequisites](#prerequisites)
-  - [Installation](#installation)
-  - [Environment Configuration](#environment-configuration)
-  - [Running Locally](#running-locally)
-- [Production Deployment](#-production-deployment)
-- [Security & Compliance](#-security--compliance)
-- [Contributing & License](#-contributing--license)
+> **Important:** This application provides AI-assisted document review, not legal advice. Analysis should be checked by a qualified legal professional.
 
 ---
 
-## 🔎 Overview
+## Table of Contents
 
-Navigating legal contracts, non-disclosure agreements (NDAs), master services agreements (MSAs), and court filings often presents significant challenges due to dense legalese, concealed liabilities, and time-sensitive obligations. 
-
-**LegalDoc AI** automates legal due diligence by:
-- Ingesting PDF legal documents through high-performance binary extraction engines.
-- Performing structured semantic extraction via multi-model fallback LLM pipelines (Gemini 2.0 Flash / Gemini 1.5 Flash / Pro).
-- Highlighting actionable insights: key clauses, liabilities, legal risks, identified jurisdictions, dates, and contracting parties.
-- Enabling an interactive chat interface grounded strictly in document context to answer nuanced queries.
-- Persisting document metadata, extracted corpus, multi-dimensional analyses, and chat threads in a scalable MongoDB database.
+- [Key Features](#key-features)
+- [System Architecture](#system-architecture)
+- [Technology Stack](#technology-stack)
+- [Project Structure](#project-structure)
+- [Core Workflows](#core-workflows)
+- [Data Models](#data-models)
+- [API Reference](#api-reference)
+- [Getting Started](#getting-started)
+- [Deployment](#deployment)
+- [Security and Limitations](#security-and-limitations)
+- [Resume and Interview Highlights](#resume-and-interview-highlights)
 
 ---
 
-## 🏛 System Architecture
+## Key Features
 
-```
-┌─────────────────────────────────────────────────────────────┐
-│                    Client (React 19 + MUI)                  │
-│  - Drag-and-Drop PDF Uploader (react-dropzone + pdfjs-dist) │
-│  - Document History & Navigation Sidebar                    │
-│  - Structured Multi-Card Analysis Dashboard                 │
-│  - Interactive AI Chat Interface with Context Persistence   │
-│  - JWT Authentication Modal (Login / Register)              │
-└──────────────────────────────┬──────────────────────────────┘
-                               │ HTTPS / REST API
-                               ▼
-┌─────────────────────────────────────────────────────────────┐
-│                 Express.js / Node.js Backend                │
-│  - Multer File Upload Middleware (Disk Storage)             │
-│  - Server-Side PDF Parser (`pdf-parse`)                     │
-│  - JWT Authentication & RBAC Middleware                     │
-│  - Model Fallback Controller (gemini-2.0-flash -> 1.5)      │
-│  - Centralized Error Handling & CORS Management             │
-└───────────────┬─────────────────────────────┬───────────────┘
-                │                             │
-                ▼                             ▼
-┌──────────────────────────────┐  ┌───────────────────────────┐
-│     MongoDB Atlas / Local    │  │    Google Gemini Generative │
-│  - Users Collection          │  │    AI API                 │
-│  - LegalDocuments Collection │  │  - JSON Schema Analysis   │
-│  - AnalysisResults Collection│  │  - Context-Aware Chat Q&A │
-│  - ChatHistory Collection    │  │  - Multi-tier Fallback    │
-└──────────────────────────────┘  └───────────────────────────┘
+- **Secure PDF upload:** React dropzone and PDF.js validate and extract text from PDFs up to 15 MB; the Express backend repeats MIME, extension, and size checks with Multer.
+- **Structured AI analysis:** Produces an executive summary, 1-10 risk score, key points, legal issues/red flags, recommendations, document type, parties, dates, and jurisdiction.
+- **Large-document handling:** Splits text into overlap-aware chunks, processes representative sections, deduplicates partial findings, and returns chunk/truncation metadata.
+- **Grounded document Q&A:** Retrieves relevant text passages, maintains the latest six conversation turns, and persists chat history in MongoDB.
+- **Groq provider resilience:** Supports a configurable primary model, fallback models, two retries per attempt, exponential wait logic, retry-after handling, 45-second request timeouts, and JSON normalization.
+- **Private document history:** JWT-authenticated users can list, open, reanalyze, and delete their own documents.
+- **Cascading cleanup:** Deleting a document removes its analysis, chat history, and server-side PDF file.
+- **Reanalysis recovery:** If initial AI analysis fails after PDF persistence, the UI keeps the document open and exposes a reanalysis action.
+- **Responsive dark UI:** Material UI and Framer Motion provide document cards, text preview, document history, upload feedback, and chat controls.
+- **Backend health feedback:** The UI checks server reachability and whether `GROQ_API_KEY` is configured.
+
+---
+
+## System Architecture
+
+```text
+React 19 + TypeScript (Vite)
+        |
+        | REST API + Bearer JWT
+        v
+Express 4 + TypeScript
+  |-- Authentication middleware
+  |-- PDF upload and server-side extraction
+  |-- Ownership and rate-limit middleware
+  |-- Groq map/reduce and passage retrieval
+        |
+        +--> MongoDB / Mongoose
+        |    Users, Documents, Analyses, Chats
+        |
+        +--> GroqCloud OpenAI-compatible API
+             gpt-oss-120b with configured/fallback models
 ```
 
----
+### Processing flow
 
-## ✨ Key Features
-
-### 1. 📄 Dual-Layer PDF Ingestion & Parsing
-- **Hybrid Text Extraction**: Robust text extraction executed on the Express server via `pdf-parse` with fallback extraction capabilities directly within the browser using `pdfjs-dist`.
-- **Drag-and-Drop File Upload**: Smooth drag-and-drop interface powered by `react-dropzone` with instant client-side file size and format validation.
-
-### 2. 🧠 Automated AI Legal Analysis
-- **Executive Summary**: Generates clear, concise synopses eliminating complex legalese.
-- **Key Terms & Obligations**: Extracts key contractual provisions, deadlines, deliverables, and payment obligations.
-- **Legal Risk & Issue Detection**: Flags ambiguous clauses, termination traps, indemnification exposure, and compliance bottlenecks.
-- **Contract Metadata Tagging**: Detects and extracts Document Type, Contracting Parties, Relevant Dates, and Governing Jurisdictions.
-- **Strategic Recommendations**: Offers advisory action items to guide negotiations or reviews.
-- **Model Fallback Resilience**: Automated multi-tier fallback mechanism cascading across `gemini-2.0-flash`, `gemini-2.0-flash-lite`, `gemini-1.5-flash`, and `gemini-1.5-pro` to prevent downtime during upstream rate-limiting.
-
-### 3. 💬 Context-Aware Document Q&A (Chat)
-- **Interactive Conversational AI**: Query specific clauses, clarify ambiguous definitions, or demand cross-references directly against document text.
-- **Multi-Turn Context Continuity**: Maintains conversational context for sequential questions.
-- **Database Backed History**: Automatically saves chat history per document and user to MongoDB, restoring past discussions upon document reload.
-
-### 4. 🗄 Document Management & Persistent Storage
-- **Document Repository**: Access previously analyzed documents organized by timestamp and file title.
-- **Audit-Ready Persistence**: Stores parsed document text, raw metadata, JSON structured analysis, and timestamps.
-- **Cascading Deletion**: Clean deletion of documents, associated AI analyses, and linked conversation threads.
-
-### 5. 🔐 Secure Authentication & Session Management
-- **JWT Authentication**: Token-based authentication using HTTP Authorization headers (`Bearer <token>`).
-- **Credential Protection**: Passwords salted and hashed with `bcryptjs`.
-- **Protected Endpoints**: Secures document uploads, history retrieval, and AI interactions per registered user account.
-
-### 6. 🎨 Sleek Dark-Mode User Interface
-- **Modern Design System**: Styled with Material UI (MUI v7), Emotion, and Framer Motion.
-- **Responsive Layout**: Two-column responsive workspace with collapsible history, quick-action chips, and text preview accordions.
+1. The client validates the PDF and extracts text with PDF.js.
+2. The PDF is uploaded to the authenticated Express endpoint.
+3. Multer stores the PDF and `pdf-parse` extracts text on the server as an independent verification/source of truth.
+4. Short documents receive one structured analysis request.
+5. Large documents are chunked with overlap; representative chunks are analyzed and synthesized into one deduplicated report.
+6. Document metadata, extracted text, and structured analysis are persisted.
+7. Document-specific questions use keyword-scored relevant excerpts and recent chat context before calling Groq.
 
 ---
 
-## 🛠 Technology Stack
+## Technology Stack
 
 ### Frontend
-| Technology | Description |
-| :--- | :--- |
-| **React 19** | Modern UI component rendering with advanced hook ecosystem |
-| **TypeScript** | Static typing ensuring end-to-end type safety |
-| **Vite** | Next-generation frontend build tool with hot module replacement (HMR) |
-| **Material UI (MUI v7)** | Comprehensive dark-mode component and theming library |
-| **Framer Motion** | Micro-interactions and smooth transitions |
-| **PDF.js (`pdfjs-dist`)** | In-browser PDF text stream extraction |
-| **React Dropzone** | Declarative file drag-and-drop file inputs |
-| **Lucide React** | Clean, modern UI icon collection |
+
+| Technology | Use |
+|---|---|
+| React 19 | Component-based application UI |
+| TypeScript | Static application and API types |
+| Vite 7 | Development server and production build |
+| Material UI 7 | Responsive components and dark theme |
+| Framer Motion | Interface transitions |
+| PDF.js | Browser-side PDF text extraction and progress |
+| React Dropzone | Drag-and-drop and file validation |
+| Fetch API | REST and JWT integration |
 
 ### Backend
-| Technology | Description |
-| :--- | :--- |
-| **Node.js (v20+)** | Asynchronous event-driven JavaScript runtime environment |
-| **Express.js** | RESTful routing, middleware orchestration, and static asset delivery |
-| **TypeScript** | Strongly typed server runtime compiled to clean ES standards |
-| **Mongoose ODM** | Schema modeling and business logic for MongoDB |
-| **Multer** | Multipart/form-data upload handling with file type filtering |
-| **`pdf-parse`** | High-speed server-side PDF text extraction library |
-| **`jsonwebtoken` (JWT)** | Stateless authentication token creation and verification |
-| **`bcryptjs`** | Salted hashing for user password storage |
 
-### Artificial Intelligence & Database
-| Technology | Description |
-| :--- | :--- |
-| **Google Gemini API** | Advanced LLM models (`gemini-2.0-flash`, `gemini-1.5-flash`) for reasoning |
-| **MongoDB** | NoSQL document database for document metadata, analysis, and chat logs |
+| Technology | Use |
+|---|---|
+| Node.js and Express 4 | REST API and middleware |
+| TypeScript | Typed server implementation |
+| Mongoose 8 | MongoDB schemas and persistence |
+| Multer | Multipart uploads and 15 MB limit |
+| `pdf-parse` | Server-side PDF text extraction |
+| JSON Web Tokens | Stateless authentication |
+| bcryptjs | Password hashing with 12 salt rounds |
+| GroqCloud API | Structured analysis and document Q&A |
+
+### Infrastructure
+
+| Artifact | Purpose |
+|---|---|
+| `render.yaml` | Render backend deployment configuration |
+| `netlify.toml` | Netlify SPA build and redirects |
+| `server/.env.example` | Backend environment template |
+| `client/.env` | Frontend API base URL |
 
 ---
 
-## 📁 Repository & Folder Structure
+## Project Structure
 
 ```text
 legal-doc-analyzer/
-├── .env.example                 # Root configuration blueprint
-├── netlify.toml                 # Netlify static site SPA routing configuration
-├── render.yaml                  # Render Infrastructure-as-Code deployment spec
-├── package.json                 # Monorepo scripts (concurrent execution & builds)
-│
-├── client/                      # Frontend Application (React + Vite + TS)
-│   ├── index.html               # Entry HTML template
-│   ├── package.json             # Frontend dependencies & scripts
-│   ├── tsconfig.json            # Client TypeScript configuration
-│   ├── vite.config.ts           # Vite bundler configuration
-│   └── src/
-│       ├── App.tsx              # Root application layout & state orchestrator
-│       ├── main.tsx             # Application bootstrap & entry DOM mount
-│       ├── index.css            # Base stylesheet & typography rules
-│       ├── components/          # Reusable UI component modules
-│       │   ├── PDFUpload.tsx        # Drag-and-drop PDF ingestion component
-│       │   ├── DocumentAnalysis.tsx # Multi-metric analysis cards & breakdown
-│       │   ├── ChatInterface.tsx    # Conversational Q&A chat window
-│       │   ├── auth/
-│       │   │   └── AuthModal.tsx    # Sign-in & registration dialog modal
-│       │   └── ui/                  # Alert, modal, and button primitives
-│       ├── services/            # Client-side API abstraction layer
-│       │   ├── api.ts               # Backend REST API integration service
-│       │   └── gemini.ts            # Client-side fallback AI service
-│       └── lib/
-│           └── utils.ts             # Formatters, file size helpers, date parsers
-│
-└── server/                      # Backend API Application (Express + Mongoose + TS)
-    ├── package.json             # Server dependencies & build scripts
-    ├── tsconfig.json            # Server TypeScript compiler configuration
-    ├── uploads/                 # Local directory for uploaded legal documents
-    └── src/
-        ├── server.ts            # Express server initialization, CORS & middlewares
-        ├── config/
-        │   └── db.ts                # MongoDB connection handler via Mongoose
-        ├── controllers/         # Request handlers & application logic
-        │   ├── authController.ts    # Authentication (signup, signin, token verification)
-        │   ├── docController.ts     # Document upload, extraction, analysis, CRUD
-        │   └── chatController.ts    # Contextual document chat handler
-        ├── middleware/          # Express middleware pipeline
-        │   ├── authMiddleware.ts    # JWT token validator & user injector
-        │   ├── uploadMiddleware.ts  # Multer disk-storage & file-type whitelist
-        │   └── errorHandler.ts      # Global centralized API exception handler
-        ├── models/              # Mongoose Data Schemas
-        │   ├── User.ts              # User credentials & profile schema
-        │   ├── Document.ts          # Document entity, storage path & extracted text
-        │   ├── Analysis.ts          # Structured legal intelligence result schema
-        │   └── Chat.ts              # Document-linked message threads schema
-        ├── routes/              # Express API route endpoints
-        │   ├── authRoutes.ts        # /api/auth endpoints
-        │   ├── docRoutes.ts         # /api/documents endpoints
-        │   └── chatRoutes.ts        # /api/chat endpoints
-        └── services/            # Core backend logic & third-party integrations
-            ├── geminiService.ts     # Gemini SDK client with multi-model fallback
-            └── pdfService.ts        # PDF parsing helper leveraging `pdf-parse`
+├── package.json                 # Concurrent development and monorepo build scripts
+├── render.yaml                  # Render backend deployment
+├── netlify.toml                 # Netlify frontend deployment
+├── client/
+│   ├── src/
+│   │   ├── App.tsx              # Application state and workspace
+│   │   ├── components/
+│   │   │   ├── PDFUpload.tsx    # PDF.js extraction and dropzone
+│   │   │   ├── DocumentAnalysis.tsx
+│   │   │   ├── ChatInterface.tsx
+│   │   │   └── auth/AuthModal.tsx
+│   │   ├── services/api.ts      # Typed REST API and auth headers
+│   │   └── lib/utils.ts
+│   └── vite.config.ts
+└── server/
+    ├── src/
+    │   ├── server.ts            # CORS, security headers, routes, health
+    │   ├── config/db.ts
+    │   ├── controllers/         # Auth, documents, chat
+    │   ├── middleware/          # JWT, uploads, rate limits, errors
+    │   ├── models/              # User, Document, Analysis, Chat
+    │   ├── routes/
+    │   └── services/
+    │       ├── aiService.ts      # Groq models, chunking, retry, retrieval
+    │       └── pdfService.ts
+    └── uploads/
 ```
 
 ---
 
-## 🗄 Database Schema Design
+## Core Workflows
 
-The MongoDB database contains 4 interconnected collections:
+### Authentication
 
-1. **Users (`User`)**:
-   - `name`: Full name of the user.
-   - `email`: Unique user email address (indexed).
-   - `password`: Hashed password string (via bcryptjs).
-   - `createdAt`: Registration timestamp.
+- Registration validates name, email, password length, and duplicate email.
+- Passwords are hashed using `bcryptjs` with 12 salt rounds.
+- Login issues a JWT with a seven-day expiry.
+- Protected routes require `Authorization: Bearer <token>`.
+- Document and chat operations verify ownership against `req.userId`.
 
-2. **LegalDocuments (`LegalDocument`)**:
-   - `userId`: Optional reference to `User` for authenticated document ownership.
-   - `title`: User-friendly document title.
-   - `originalFileName`: Source filename of the uploaded PDF.
-   - `filePath`: Server storage path for the original binary.
-   - `fileSize`: File byte length.
-   - `extractedText`: Complete raw parsed text corpus used for context feeding.
-   - `documentType`: Inferred category (e.g., *Contract*, *NDA*, *Court Brief*).
-   - `status`: Processing state (`processing` | `completed` | `failed`).
+### PDF Analysis
 
-3. **AnalysisResults (`AnalysisResult`)**:
-   - `documentId`: Foreign reference to `LegalDocument`.
-   - `summary`: Concise document synopsis.
-   - `keyPoints`: Array of essential terms and clauses.
-   - `legalIssues`: Array of flagged potential liabilities and legal risks.
-   - `recommendations`: Actionable steps for contract negotiation or resolution.
-   - `parties`: Detected contract participants or entities.
-   - `dates`: Crucial deadlines and execution milestones.
-   - `jurisdiction`: Applicable court or governing law.
+- PDF limits: 15 MB, PDF MIME type, and `.pdf` extension.
+- Password-protected, corrupted, scanned/image-only PDFs may not produce enough text.
+- Analysis records include model name, original character count, chunks processed, total chunks, and whether chunk selection was truncated.
 
-4. **ChatHistory (`ChatHistory`)**:
-   - `documentId`: Foreign reference to `LegalDocument`.
-   - `userId`: Foreign reference to `User`.
-   - `messages`: Array of conversational turns with `sender` (`user` | `assistant`), `text`, and `timestamp`.
+### Context-Aware Chat
+
+- Questions are limited to 2,000 characters.
+- The server loads only the user's owned document.
+- Relevant passages are selected within a 9,500-character budget.
+- The most recent six stored turns are passed to the model.
+- Chat answers and questions are persisted and can be cleared independently.
 
 ---
 
-## 🔌 API Reference
+## Data Models
 
-### Authentication Endpoints (`/api/auth`)
-| Method | Endpoint | Description | Access |
-| :--- | :--- | :--- | :--- |
-| `POST` | `/api/auth/register` | Create a new user account | Public |
-| `POST` | `/api/auth/login` | Authenticate credentials and receive a JWT | Public |
-| `GET` | `/api/auth/me` | Fetch profile information for the authenticated user | Private |
+### `User`
 
-### Document Management Endpoints (`/api/documents`)
-| Method | Endpoint | Description | Access |
-| :--- | :--- | :--- | :--- |
-| `POST` | `/api/documents/upload` | Upload PDF (multipart/form-data), extract text & trigger AI analysis | Private |
-| `GET` | `/api/documents` | Retrieve all documents belonging to the user | Private |
-| `GET` | `/api/documents/:id` | Fetch specific document data including analysis results | Private |
-| `DELETE` | `/api/documents/:id` | Delete document, analysis, and conversation records | Private |
+- `name`, `email`, `password`, `createdAt`
+- Email is unique, trimmed, and normalized to lowercase.
 
-### Conversational Q&A Endpoints (`/api/chat`)
-| Method | Endpoint | Description | Access |
-| :--- | :--- | :--- | :--- |
-| `POST` | `/api/chat/ask` | Submit document-specific query and receive Gemini AI response | Private |
-| `GET` | `/api/chat/history/:documentId` | Retrieve saved chat history for a specific document | Private |
+### `LegalDocument`
 
-### System Health
-| Method | Endpoint | Description | Access |
-| :--- | :--- | :--- | :--- |
-| `GET` | `/api/health` | Service status, runtime environment, and timestamp | Public |
+- `userId`, `title`, `originalFileName`, `filePath`, `fileSize`
+- `extractedText`, `documentType`, `status`, `createdAt`
+- Status values: `processing`, `completed`, `failed`
+
+### `Analysis`
+
+- `documentId`, `summary`, `riskScore`
+- `keyPoints`, `redFlags`, `recommendations`
+- `documentType`, `partiesInvolved`, `dates`, `jurisdiction`
+- `analysisMeta`, `rawAnalysisText`, `createdAt`
+
+### `Chat`
+
+- `documentId`, `userId`
+- `messages`: sender (`user` or `ai`), text, timestamp
+- Mongoose timestamps track chat creation and updates.
 
 ---
 
-## 🚀 Getting Started
+## API Reference
+
+### Authentication
+
+| Method | Endpoint | Description | Access |
+|---|---|---|---|
+| `POST` | `/api/auth/register` | Create an account | Public |
+| `POST` | `/api/auth/login` | Authenticate and receive a JWT | Public |
+| `GET` | `/api/auth/me` | Fetch the current user | Private |
+
+### Documents
+
+| Method | Endpoint | Description | Access |
+|---|---|---|---|
+| `POST` | `/api/documents/upload` | Upload and analyze a PDF | Private |
+| `POST` | `/api/documents/:id/reanalyze` | Repeat analysis for an existing document | Private |
+| `GET` | `/api/documents` | List documents owned by the user | Private |
+| `GET` | `/api/documents/:id` | Fetch document details and analysis | Private |
+| `DELETE` | `/api/documents/:id` | Delete document and related records/files | Private |
+
+### Chat
+
+| Method | Endpoint | Description | Access |
+|---|---|---|---|
+| `POST` | `/api/chat/ask` | Ask a document-grounded question | Private |
+| `GET` | `/api/chat/history/:documentId` | Retrieve persisted chat history | Private |
+| `DELETE` | `/api/chat/history/:documentId` | Clear chat history | Private |
+
+### System
+
+| Method | Endpoint | Description | Access |
+|---|---|---|---|
+| `GET` | `/api/health` | Report server, AI configuration, and environment state | Public |
+
+---
+
+## Getting Started
 
 ### Prerequisites
 
-Make sure you have the following installed on your machine:
-- **Node.js**: v20.0.0 or later
-- **npm**: v10.0.0 or later
-- **MongoDB**: Local MongoDB instance (`mongodb://127.0.0.1:27017`) or a [MongoDB Atlas Cloud Database](https://www.mongodb.com/atlas)
-- **Google Gemini API Key**: Obtain a free API key from [Google AI Studio](https://aistudio.google.com/)
-
----
+- Node.js 20 or later
+- npm
+- MongoDB local instance or MongoDB Atlas
+- GroqCloud API key
 
 ### Installation
 
-1. **Clone the repository:**
-   ```bash
-   git clone https://github.com/Nisarga717/Legal-Document-Analyzer.git
-   cd Legal-Document-Analyzer
-   ```
+```bash
+git clone https://github.com/Nisarga717/Legal-Document-Analyzer.git
+cd Legal-Document-Analyzer
+npm run install:all
+```
 
-2. **Install all dependencies (Root, Client, and Server):**
-   ```bash
-   npm run install:all
-   ```
-   *This command installs root development packages (`concurrently`) and triggers dependency installation within `/client` and `/server` respectively.*
+### Backend environment
 
----
+Create `server/.env`:
 
-### Environment Configuration
-
-#### 1. Backend Configuration (`server/.env`)
-Create a `.env` file inside the `server/` directory:
 ```env
 PORT=5000
 NODE_ENV=development
 MONGO_URI=mongodb://127.0.0.1:27017/legaldoc
-JWT_SECRET=your_super_secret_jwt_key_minimum_32_characters
-GEMINI_API_KEY=your_google_gemini_api_key_here
-GEMINI_MODEL=gemini-2.0-flash
+JWT_SECRET=replace_with_a_random_secret_at_least_16_characters
+GROQ_API_KEY=your_groq_api_key
+GROQ_MODEL=openai/gpt-oss-120b
 FRONTEND_URL=http://localhost:5173
 ```
 
-#### 2. Frontend Configuration (`client/.env`)
-Create a `.env` file inside the `client/` directory:
+The primary model defaults to `openai/gpt-oss-120b`. The built-in fallbacks are `openai/gpt-oss-20b` and `qwen/qwen3.8-27b`.
+
+### Frontend environment
+
+Create `client/.env`:
+
 ```env
 VITE_API_BASE_URL=http://localhost:5000/api
 ```
 
----
-
-### Running Locally
-
-To run both the **Express Server** and the **Vite React Client** concurrently:
+### Run locally
 
 ```bash
 npm run dev
 ```
 
-Alternatively, you can run services independently:
-- **Server only:** `npm run dev:server` (Starts at `http://localhost:5000`)
-- **Client only:** `npm run dev:client` (Starts at `http://localhost:5173`)
+Or run each service separately:
 
-Visit **`http://localhost:5173`** in your browser.
+```bash
+npm run dev:server  # http://localhost:5000
+npm run dev:client  # http://localhost:5173
+```
 
----
+### Build
 
-## 🚢 Production Deployment
-
-The repository includes preconfigured deployment descriptors for cloud deployment:
-
-### Backend (Render / Railway / AWS EC2)
-- Preconfigured with [`render.yaml`](render.yaml) for zero-configuration deployment on [Render](https://render.com/).
-- **Build Command:** `npm install && npm run build`
-- **Start Command:** `npm start`
-- Set `NODE_ENV=production` and supply `MONGO_URI`, `JWT_SECRET`, `GEMINI_API_KEY`, and `FRONTEND_URL`.
-
-### Frontend (Netlify / Vercel)
-- Preconfigured with [`netlify.toml`](netlify.toml) featuring client-side Single Page Application (SPA) redirects.
-- **Base Directory:** `client`
-- **Build Command:** `npm run build`
-- **Publish Directory:** `client/dist`
-- Set `VITE_API_BASE_URL` to your production backend URL (e.g., `https://legaldoc-backend.onrender.com/api`).
+```bash
+npm run build
+```
 
 ---
 
-## 🔒 Security & Compliance
+## Deployment
 
-- **CORS Allowlist Enforcement**: Restricts cross-origin resource requests strictly to designated origins in production.
-- **Payload Limits**: Safeguards against Denial-of-Service (DoS) attacks with strict `10mb` express request limits.
-- **MIME & Extension Filtering**: Limits file uploads exclusively to verified PDF documents.
-- **Token Expiration**: JWT tokens expire systematically, enforcing authenticated state verification.
+### Backend: Render
+
+[`render.yaml`](render.yaml) defines the Express service with:
+
+- Build: `npm install --include=dev && npm run build`
+- Start: `npm start`
+- Required secrets: `MONGO_URI`, `JWT_SECRET`, `GROQ_API_KEY`
+- Production origin: `FRONTEND_URL`
+
+Set `NODE_ENV=production` and the deployed Netlify origin before starting the backend.
+
+### Frontend: Netlify
+
+[`netlify.toml`](netlify.toml) builds from `client/`, publishes `client/dist`, and redirects SPA routes to `index.html`.
+
+Set `VITE_API_BASE_URL` in the Netlify environment to the deployed backend base URL, for example:
+
+```text
+https://legaldoc-backend.onrender.com/api
+```
+
+Do not place `GROQ_API_KEY` or `JWT_SECRET` in a `VITE_*` variable.
 
 ---
 
-## 📄 License
+## Security and Limitations
 
-This project is licensed under the [MIT License](LICENSE).
+- JWT verification protects private endpoints and document/chat resources are ownership-checked.
+- Passwords are never returned by the authentication service.
+- API JSON and URL-encoded payloads are limited to 2 MB.
+- PDF uploads are limited to 15 MB and verified by MIME and extension.
+- CORS is restricted to configured origins in production.
+- Security headers include `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, and `Permissions-Policy`.
+- PowerShell-style in-memory rate limiting applies to auth, upload/reanalysis, and chat endpoints.
+- Uploaded PDFs are not publicly served; document access remains behind authenticated APIs.
+- Document extraction is text-based and does not include OCR support.
+- AI output can be incomplete or incorrect and must not replace legal review.
+- The in-memory rate limiter is process-local and should be replaced by Redis-backed shared limiting for horizontally scaled deployments.
+
+---
+
+
