@@ -2,50 +2,67 @@ import { Request, Response } from 'express';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import User from '../models/User';
-import { AuthRequest } from '../middleware/authMiddleware';
+import { AuthRequest, getJwtSecret } from '../middleware/authMiddleware';
+
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export const registerUser = async (req: Request, res: Response): Promise<void> => {
   try {
-    const { name, email, password } = req.body;
-    if (!name || !email || !password) {
+    const rawName = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
+    const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+
+    if (!rawName || !email || !password) {
       res.status(400).json({ error: 'Name, email and password are required' });
+      return;
+    }
+
+    if (!EMAIL_REGEX.test(email)) {
+      res.status(400).json({ error: 'Please provide a valid email address' });
+      return;
+    }
+
+    if (password.length < 8) {
+      res.status(400).json({ error: 'Password must be at least 8 characters long' });
       return;
     }
 
     const existingUser = await User.findOne({ email });
     if (existingUser) {
-      res.status(400).json({ error: 'User with this email already exists' });
+      res.status(409).json({ error: 'User with this email already exists' });
       return;
     }
 
-    const salt = await bcrypt.genSalt(10);
+    const salt = await bcrypt.genSalt(12);
     const hashedPassword = await bcrypt.hash(password, salt);
 
     const user = await User.create({
-      name,
+      name: rawName.slice(0, 100),
       email,
-      password: hashedPassword
+      password: hashedPassword,
     });
 
-    const secret = process.env.JWT_SECRET || 'fallback_secret';
-    const token = jwt.sign({ id: user._id }, secret, { expiresIn: '7d' });
+    const token = jwt.sign({ id: user._id.toString() }, getJwtSecret(), { expiresIn: '7d' });
 
     res.status(201).json({
       token,
       user: {
         id: user._id,
         name: user.name,
-        email: user.email
-      }
+        email: user.email,
+      },
     });
   } catch (error) {
-    res.status(500).json({ error: (error as Error).message });
+    console.error('[Auth Register Error]', error);
+    res.status(500).json({ error: 'Failed to create account' });
   }
 };
 
 export const loginUser = async (req: Request, res: Response): Promise<void> => {
   try {
-    const { email, password } = req.body;
+    const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+
     if (!email || !password) {
       res.status(400).json({ error: 'Email and password are required' });
       return;
@@ -53,29 +70,29 @@ export const loginUser = async (req: Request, res: Response): Promise<void> => {
 
     const user = await User.findOne({ email });
     if (!user) {
-      res.status(401).json({ error: 'Invalid credentials' });
+      res.status(401).json({ error: 'Invalid email or password' });
       return;
     }
 
     const isMatch = await bcrypt.compare(password, user.password || '');
     if (!isMatch) {
-      res.status(401).json({ error: 'Invalid credentials' });
+      res.status(401).json({ error: 'Invalid email or password' });
       return;
     }
 
-    const secret = process.env.JWT_SECRET || 'fallback_secret';
-    const token = jwt.sign({ id: user._id }, secret, { expiresIn: '7d' });
+    const token = jwt.sign({ id: user._id.toString() }, getJwtSecret(), { expiresIn: '7d' });
 
     res.json({
       token,
       user: {
         id: user._id,
         name: user.name,
-        email: user.email
-      }
+        email: user.email,
+      },
     });
   } catch (error) {
-    res.status(500).json({ error: (error as Error).message });
+    console.error('[Auth Login Error]', error);
+    res.status(500).json({ error: 'Failed to sign in' });
   }
 };
 
@@ -92,8 +109,15 @@ export const getCurrentUser = async (req: AuthRequest, res: Response): Promise<v
       return;
     }
 
-    res.json({ user });
+    res.json({
+      user: {
+        id: user._id,
+        name: user.name,
+        email: user.email,
+      },
+    });
   } catch (error) {
-    res.status(500).json({ error: (error as Error).message });
+    console.error('[Auth Me Error]', error);
+    res.status(500).json({ error: 'Failed to fetch user profile' });
   }
 };

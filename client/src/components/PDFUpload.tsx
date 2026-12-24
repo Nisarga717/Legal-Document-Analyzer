@@ -121,9 +121,9 @@ export function PDFUpload({ onFileUpload, onTextExtracted }: PDFUploadProps) {
         throw new Error('Please upload a PDF file only.')
       }
 
-      // Validate file size (max 50MB for better PDF support)
-      if (file.size > 50 * 1024 * 1024) {
-        throw new Error('File size must be less than 50MB.')
+      // Validate file size (max 15MB to match backend Multer limit)
+      if (file.size > 15 * 1024 * 1024) {
+        throw new Error('File size must be less than 15MB.')
       }
 
       onFileUpload(file)
@@ -151,7 +151,7 @@ export function PDFUpload({ onFileUpload, onTextExtracted }: PDFUploadProps) {
       'application/pdf': ['.pdf']
     },
     multiple: false,
-    maxSize: 50 * 1024 * 1024 // 50MB
+    maxSize: 15 * 1024 * 1024 // 15MB (matches backend limit)
   })
 
   return (
@@ -220,7 +220,7 @@ export function PDFUpload({ onFileUpload, onTextExtracted }: PDFUploadProps) {
             </Typography>
             <Box display="flex" alignItems="center" justifyContent="center" gap={1}>
               <Description sx={{ fontSize: 16 }} />
-              <Chip label="PDF only • Max 50MB" size="small" variant="outlined" />
+              <Chip label="PDF only • Max 15MB" size="small" variant="outlined" />
             </Box>
           </Box>
         )}
@@ -245,7 +245,7 @@ export function PDFUpload({ onFileUpload, onTextExtracted }: PDFUploadProps) {
 
       <Box sx={{ mt: 2 }}>
         <Typography variant="caption" color="text.secondary" display="block">
-          <strong>Supported formats:</strong> PDF files only (up to 50MB)
+          <strong>Supported formats:</strong> PDF files only (up to 15MB)
         </Typography>
         <Typography variant="caption" color="text.secondary" display="block">
           <strong>Best results:</strong> Text-based PDFs work better than scanned documents

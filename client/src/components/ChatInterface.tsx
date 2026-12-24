@@ -31,12 +31,11 @@ interface Message {
 
 interface ChatInterfaceProps {
   extractedText: string
-  analysis: string
   fileName: string
   documentId?: string
 }
 
-export function ChatInterface({ extractedText, analysis, fileName, documentId }: ChatInterfaceProps) {
+export function ChatInterface({ extractedText, fileName, documentId }: ChatInterfaceProps) {
   const [messages, setMessages] = useState<Message[]>([])
   const [input, setInput] = useState('')
   const [isLoading, setIsLoading] = useState(false)
@@ -92,8 +91,8 @@ export function ChatInterface({ extractedText, analysis, fileName, documentId }:
     e.preventDefault()
     if (!input.trim() || isLoading) return
 
-    if (!extractedText && !documentId) {
-      setError('No document text available. Please upload a document first.')
+    if (!documentId) {
+      setError('Please wait for the document to finish saving before asking questions.')
       return
     }
 
@@ -113,8 +112,6 @@ export function ChatInterface({ extractedText, analysis, fileName, documentId }:
       const response = await apiService.askQuestion({
         documentId,
         question: userMessage.content,
-        extractedText,
-        previousContext: typeof analysis === 'string' ? analysis : JSON.stringify(analysis)
       })
 
       const assistantMessage: Message = {
@@ -126,12 +123,13 @@ export function ChatInterface({ extractedText, analysis, fileName, documentId }:
 
       setMessages(prev => [...prev, assistantMessage])
     } catch (error) {
-      setError(error instanceof Error ? error.message : 'Failed to get response')
+      const message = error instanceof Error ? error.message : 'Failed to get response'
+      setError(message)
       
       const errorMessage: Message = {
         id: (Date.now() + 1).toString(),
         type: 'assistant',
-        content: 'I apologize, but I encountered an error processing your question via server AI. Please try again.',
+        content: `Sorry, I couldn't process that question: ${message}`,
         timestamp: new Date()
       }
       
@@ -141,9 +139,16 @@ export function ChatInterface({ extractedText, analysis, fileName, documentId }:
     }
   }
 
-  const clearChat = () => {
-    setMessages([])
+  const clearChat = async () => {
     setError(null)
+    if (documentId) {
+      try {
+        await apiService.clearChatHistory(documentId)
+      } catch (e) {
+        setError(e instanceof Error ? e.message : 'Failed to clear chat history')
+        return
+      }
+    }
     const welcomeMessage: Message = {
       id: Date.now().toString(),
       type: 'assistant',

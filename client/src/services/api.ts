@@ -2,9 +2,6 @@
 // 1. Strip ALL trailing slashes
 // 2. Strip any stray trailing /api so we never double-append it
 // 3. Append exactly one /api
-// This ensures VITE_API_BASE_URL can be set as either:
-//   "https://backend.onrender.com"  OR  "https://backend.onrender.com/api"
-// and the result will always be "https://backend.onrender.com/api"
 const _raw = (import.meta.env.VITE_API_BASE_URL as string | undefined) || 'http://localhost:5000';
 const _stripped = _raw.replace(/\/+$/, '').replace(/\/api$/, '');
 const API_BASE_URL = `${_stripped}/api`;
@@ -20,14 +17,23 @@ export interface DocumentItem {
   title: string;
   originalFileName: string;
   fileSize: number;
-  extractedText: string;
+  extractedText?: string;
   documentType?: string;
   status: 'processing' | 'completed' | 'failed';
   createdAt: string;
 }
 
+export interface AnalysisMeta {
+  modelUsed: string;
+  truncated: boolean;
+  chunksProcessed: number;
+  totalChunks: number;
+  originalCharCount: number;
+}
+
 export interface AnalysisData {
   summary: string;
+  riskScore: number;
   keyPoints: string[];
   legalIssues: string[];
   recommendations: string[];
@@ -35,42 +41,97 @@ export interface AnalysisData {
   parties: string[];
   dates: string[];
   jurisdiction: string;
+  meta?: AnalysisMeta;
+}
+
+export interface ChatHistoryMessage {
+  sender: 'user' | 'ai';
+  text: string;
+  timestamp: string;
+}
+
+export class ApiError extends Error {
+  status: number;
+  document?: DocumentItem;
+
+  constructor(message: string, status: number, document?: DocumentItem) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.document = document;
+  }
+}
+
+function getAuthHeaders(includeJson = false): Record<string, string> {
+  const token = localStorage.getItem('token');
+  const headers: Record<string, string> = {};
+  if (includeJson) headers['Content-Type'] = 'application/json';
+  if (token) headers['Authorization'] = `Bearer ${token}`;
+  return headers;
+}
+
+async function parseError(response: Response, fallback: string): Promise<ApiError> {
+  const data = (await response.json().catch(() => ({}))) as {
+    error?: string;
+    document?: DocumentItem;
+  };
+  return new ApiError(data.error || fallback, response.status, data.document);
 }
 
 export const apiService = {
-  // Upload and analyze PDF document
-  uploadAndAnalyze: async (file: File): Promise<{ document: DocumentItem; analysis: AnalysisData; analysisId: string }> => {
+  // Health check to verify backend connectivity (works logged out)
+  checkHealth: async (): Promise<{ status: string; aiConfigured?: boolean }> => {
+    const response = await fetch(`${API_BASE_URL}/health`);
+    if (!response.ok) {
+      throw new ApiError('Backend health check failed', response.status);
+    }
+    return response.json();
+  },
+
+  // Upload and analyze PDF document on the secure Express backend
+  uploadAndAnalyze: async (
+    file: File
+  ): Promise<{ document: DocumentItem; analysis: AnalysisData; analysisId: string }> => {
     const formData = new FormData();
     formData.append('file', file);
 
-    const token = localStorage.getItem('token');
     const response = await fetch(`${API_BASE_URL}/documents/upload`, {
       method: 'POST',
-      headers: {
-        ...(token ? { Authorization: `Bearer ${token}` } : {})
-      },
-      body: formData
+      headers: getAuthHeaders(false),
+      body: formData,
     });
 
     if (!response.ok) {
-      const errData = await response.json().catch(() => ({}));
-      throw new Error(errData.error || 'Failed to upload and analyze document');
+      throw await parseError(response, 'Failed to upload and analyze document');
     }
 
     return response.json();
   },
 
-  // Fetch all document history from backend MongoDB
-  getDocuments: async (): Promise<DocumentItem[]> => {
-    const token = localStorage.getItem('token');
-    const response = await fetch(`${API_BASE_URL}/documents`, {
-      headers: {
-        ...(token ? { Authorization: `Bearer ${token}` } : {})
-      }
+  // Re-run backend Groq AI analysis for an existing document
+  reanalyzeDocument: async (
+    id: string
+  ): Promise<{ document: DocumentItem; analysis: AnalysisData; analysisId: string }> => {
+    const response = await fetch(`${API_BASE_URL}/documents/${id}/reanalyze`, {
+      method: 'POST',
+      headers: getAuthHeaders(false),
     });
 
     if (!response.ok) {
-      throw new Error('Failed to fetch document history');
+      throw await parseError(response, 'Failed to re-analyze document');
+    }
+
+    return response.json();
+  },
+
+  // Fetch authenticated user's document history from MongoDB
+  getDocuments: async (): Promise<DocumentItem[]> => {
+    const response = await fetch(`${API_BASE_URL}/documents`, {
+      headers: getAuthHeaders(false),
+    });
+
+    if (!response.ok) {
+      throw await parseError(response, 'Failed to fetch document history');
     }
 
     const data = await response.json();
@@ -78,51 +139,71 @@ export const apiService = {
   },
 
   // Fetch single document & analysis
-  getDocumentById: async (id: string): Promise<{ document: DocumentItem; analysis: AnalysisData }> => {
-    const token = localStorage.getItem('token');
+  getDocumentById: async (
+    id: string
+  ): Promise<{ document: DocumentItem & { extractedText: string }; analysis: AnalysisData | null }> => {
     const response = await fetch(`${API_BASE_URL}/documents/${id}`, {
-      headers: {
-        ...(token ? { Authorization: `Bearer ${token}` } : {})
-      }
+      headers: getAuthHeaders(false),
     });
 
     if (!response.ok) {
-      throw new Error('Failed to fetch document details');
+      throw await parseError(response, 'Failed to fetch document details');
     }
 
     return response.json();
   },
 
-  // Delete document
+  // Delete document, analysis, chat history, and uploaded PDF
   deleteDocument: async (id: string): Promise<void> => {
-    const token = localStorage.getItem('token');
-    await fetch(`${API_BASE_URL}/documents/${id}`, {
+    const response = await fetch(`${API_BASE_URL}/documents/${id}`, {
       method: 'DELETE',
-      headers: {
-        ...(token ? { Authorization: `Bearer ${token}` } : {})
-      }
-    });
-  },
-
-  // Ask question about document to Express AI endpoint
-  askQuestion: async (params: { documentId?: string; question: string; extractedText?: string; previousContext?: string }): Promise<string> => {
-    const token = localStorage.getItem('token');
-    const response = await fetch(`${API_BASE_URL}/chat/ask`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(token ? { Authorization: `Bearer ${token}` } : {})
-      },
-      body: JSON.stringify(params)
+      headers: getAuthHeaders(false),
     });
 
     if (!response.ok) {
-      const errData = await response.json().catch(() => ({}));
-      throw new Error(errData.error || 'Failed to get answer from AI');
+      throw await parseError(response, 'Failed to delete document');
+    }
+  },
+
+  // Ask question about a stored document (ownership-checked on server)
+  askQuestion: async (params: { documentId: string; question: string }): Promise<string> => {
+    const response = await fetch(`${API_BASE_URL}/chat/ask`, {
+      method: 'POST',
+      headers: getAuthHeaders(true),
+      body: JSON.stringify(params),
+    });
+
+    if (!response.ok) {
+      throw await parseError(response, 'Failed to get answer from AI');
     }
 
     const data = await response.json();
     return data.answer;
+  },
+
+  // Get chat history for document
+  getChatHistory: async (documentId: string): Promise<ChatHistoryMessage[]> => {
+    const response = await fetch(`${API_BASE_URL}/chat/history/${documentId}`, {
+      headers: getAuthHeaders(false),
+    });
+
+    if (!response.ok) {
+      return [];
+    }
+    const data = await response.json();
+    return data.messages || [];
+  },
+
+  // Permanently clear chat history in MongoDB
+  clearChatHistory: async (documentId: string): Promise<void> => {
+    const response = await fetch(`${API_BASE_URL}/chat/history/${documentId}`, {
+      method: 'DELETE',
+      headers: getAuthHeaders(false),
+    });
+
+    if (!response.ok) {
+      throw await parseError(response, 'Failed to clear chat history');
+    }
   },
 
   // Auth API
@@ -130,11 +211,10 @@ export const apiService = {
     const response = await fetch(`${API_BASE_URL}/auth/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name, email, password })
+      body: JSON.stringify({ name, email, password }),
     });
     if (!response.ok) {
-      const err = await response.json().catch(() => ({}));
-      throw new Error(err.error || 'Registration failed');
+      throw await parseError(response, 'Registration failed');
     }
     return response.json();
   },
@@ -143,11 +223,10 @@ export const apiService = {
     const response = await fetch(`${API_BASE_URL}/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password })
+      body: JSON.stringify({ email, password }),
     });
     if (!response.ok) {
-      const err = await response.json().catch(() => ({}));
-      throw new Error(err.error || 'Login failed');
+      throw await parseError(response, 'Login failed');
     }
     return response.json();
   },
@@ -156,24 +235,14 @@ export const apiService = {
     const token = localStorage.getItem('token');
     if (!token) return null;
     const response = await fetch(`${API_BASE_URL}/auth/me`, {
-      headers: { Authorization: `Bearer ${token}` }
+      headers: { Authorization: `Bearer ${token}` },
     });
+    if (response.status === 401) {
+      localStorage.removeItem('token');
+      return null;
+    }
     if (!response.ok) return null;
     const data = await response.json();
     return data.user;
   },
-
-  // Get chat history for document
-  getChatHistory: async (documentId: string) => {
-    const token = localStorage.getItem('token');
-    const response = await fetch(`${API_BASE_URL}/chat/history/${documentId}`, {
-      headers: {
-        ...(token ? { Authorization: `Bearer ${token}` } : {})
-      }
-    });
-
-    if (!response.ok) return [];
-    const data = await response.json();
-    return data.messages;
-  }
 };
